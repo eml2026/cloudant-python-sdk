@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
     steps:
     - name: Checkout code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,11 +29,12 @@ jobs:
         # A full clone lets SonarQube attribute issues to the right commits.
         fetch-depth: 0
         persist-credentials: false
+    - name: Skip notice
+      if: ${{ env.SONAR_HOST_URL == '' }}
+      run: echo '::notice::SONAR_HOST_URL is not configured, skipping the SonarQube scan'
     - name: Run SonarQube scan
+      if: ${{ env.SONAR_HOST_URL != '' }}
       uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
-      env:
-        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
       with:
         args: >
           -Dsonar.qualitygate.wait=true
