@@ -355,6 +355,32 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
             )
 
     @responses.activate
+    def test_zero_limit(self):
+        """
+        Checks that a zero limit terminates a FINITE mode iterator
+        immediately with no changes, even when the feed has changes
+        available.
+
+        The follower passes its limit through as the request batch size and
+        the changes endpoint treats a limit of 0 the same as a limit of 1,
+        so the response may carry changes. Those must not be emitted and the
+        follower must not poll the feed after terminating.
+        """
+        try:
+            resp = self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            start = timeit.default_timer()
+            count = self.runner(follower, _Mode.FINITE, timeout=10)
+            stop = timeit.default_timer() - start
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
+        self.assertLess(stop, 10, "The iterator should have stopped immediately.")
+        self.assertLessEqual(
+            resp.call_count, 1, "There should be no repeated changes requests."
+        )
+
+    @responses.activate
     def test_retry_delay(self):
         """
         Checks that a FINITE follower delays between retries.
@@ -634,6 +660,31 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
                 limit,
                 "There should be the correct number of changes.",
             )
+
+    @responses.activate
+    def test_zero_limit(self):
+        """
+        Checks that a zero limit terminates a LISTEN mode iterator
+        immediately with no changes instead of listening indefinitely.
+
+        The follower passes its limit through as the request batch size and
+        the changes endpoint treats a limit of 0 the same as a limit of 1,
+        so the response may carry changes. Those must not be emitted and the
+        follower must not keep listening after terminating.
+        """
+        try:
+            resp = self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            start = timeit.default_timer()
+            count = self.runner(follower, _Mode.LISTEN, timeout=10)
+            stop = timeit.default_timer() - start
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
+        self.assertLess(stop, 10, "The iterator should have stopped immediately.")
+        self.assertLessEqual(
+            resp.call_count, 1, "There should be no repeated changes requests."
+        )
 
     @responses.activate
     def test_retry_delay(self):
