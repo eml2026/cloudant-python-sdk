@@ -178,6 +178,17 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
         )
 
     @responses.activate
+    def test_start_one_off_empty_feed(self):
+        """
+        Checks that a FINITE mode terminates cleanly with zero changes
+        when there are no pending changes in the feed.
+        """
+        self.prepare_mock_changes(batches=0)
+        follower = ChangesFollower(self.client, db="db")
+        count = self.runner(follower, _Mode.FINITE, timeout=5)
+        self.assertEqual(count, 0, "There should be no changes.")
+
+    @responses.activate
     def test_start_one_off_terminal_errors(self):
         """
         Checks that a FINITE mode errors for all terminal errors.
