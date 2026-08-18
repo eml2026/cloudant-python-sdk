@@ -361,8 +361,10 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
         immediately with no changes, even when the feed has changes
         available.
 
-        A zero limit is a valid changes request, so the follower must not
-        error and must not poll the feed after terminating.
+        The follower passes its limit through as the request batch size and
+        the changes endpoint treats a limit of 0 the same as a limit of 1,
+        so the response may carry changes. Those must not be emitted and the
+        follower must not poll the feed after terminating.
         """
         try:
             resp = self.prepare_mock_changes(batches=MAX_BATCHES)
@@ -665,8 +667,10 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
         Checks that a zero limit terminates a LISTEN mode iterator
         immediately with no changes instead of listening indefinitely.
 
-        A zero limit is a valid changes request, so the follower must not
-        error and must not keep listening after terminating.
+        The follower passes its limit through as the request batch size and
+        the changes endpoint treats a limit of 0 the same as a limit of 1,
+        so the response may carry changes. Those must not be emitted and the
+        follower must not keep listening after terminating.
         """
         try:
             resp = self.prepare_mock_changes(batches=MAX_BATCHES)
