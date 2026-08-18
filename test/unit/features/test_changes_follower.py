@@ -360,9 +360,12 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
         Checks that a zero limit terminates a FINITE mode iterator
         immediately with no changes, even when the feed has changes
         available.
+
+        A zero limit is a valid changes request, so the follower must not
+        error and must not poll the feed after terminating.
         """
         try:
-            self.prepare_mock_changes(batches=MAX_BATCHES)
+            resp = self.prepare_mock_changes(batches=MAX_BATCHES)
             follower = ChangesFollower(self.client, db="db", limit=0)
             start = timeit.default_timer()
             count = self.runner(follower, _Mode.FINITE, timeout=10)
@@ -371,6 +374,9 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
             self.fail("There should be no exception.")
         self.assertEqual(count, 0, "There should be no changes.")
         self.assertLess(stop, 10, "The iterator should have stopped immediately.")
+        self.assertLessEqual(
+            resp.call_count, 1, "There should be no repeated changes requests."
+        )
 
     @responses.activate
     def test_retry_delay(self):
@@ -658,9 +664,12 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
         """
         Checks that a zero limit terminates a LISTEN mode iterator
         immediately with no changes instead of listening indefinitely.
+
+        A zero limit is a valid changes request, so the follower must not
+        error and must not keep listening after terminating.
         """
         try:
-            self.prepare_mock_changes(batches=MAX_BATCHES)
+            resp = self.prepare_mock_changes(batches=MAX_BATCHES)
             follower = ChangesFollower(self.client, db="db", limit=0)
             start = timeit.default_timer()
             count = self.runner(follower, _Mode.LISTEN, timeout=10)
@@ -669,6 +678,9 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
             self.fail("There should be no exception.")
         self.assertEqual(count, 0, "There should be no changes.")
         self.assertLess(stop, 10, "The iterator should have stopped immediately.")
+        self.assertLessEqual(
+            resp.call_count, 1, "There should be no repeated changes requests."
+        )
 
     @responses.activate
     def test_retry_delay(self):
