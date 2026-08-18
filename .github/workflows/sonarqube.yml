@@ -1,0 +1,38 @@
+name: sonarqube
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches-ignore: ['gh-pages']
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scan:
+    # Scanning requires the SonarQube secrets, which are unavailable to forks.
+    # Dependabot PRs are only scanned when they update the SDK core dependency.
+    if: |
+      github.event.pull_request.head.repo.full_name == github.repository ||
+      github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        # A full clone lets SonarQube attribute issues to the right commits.
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Run SonarQube scan
+      uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+      with:
+        args: >
+          -Dsonar.qualitygate.wait=true
+          -Dsonar.projectKey=cloudant-python-sdk
+          -Dsonar.exclusions=examples/**

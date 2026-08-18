@@ -21,6 +21,18 @@ _should not_ be modified.
 
 Before submitting your pull request, please ensure you've reviewed and adhere to our [AI policy](AI_CODE_POLICY.md).
 
+# CI/CD
+All builds run in GitHub Actions:
+
+* `test` runs pylint, the test suite on all supported Python versions and a
+  packaging check on every push to `main` and every pull request.
+* `docs` builds the Sphinx documentation on pull requests.
+* `codeql`, `dependency-review` and `sonarqube` provide the code and dependency scans.
+* `release` is a manually triggered workflow that bumps the version on `main` and pushes a `v` prefixed tag.
+* `publish` runs for those tags: it builds the distributions, publishes them to
+  PyPI using [trusted publishing](https://docs.pypi.org/trusted-publishers/),
+  creates the GitHub release and publishes the pydoc to `gh-pages`.
+
 # General Information
 For general guidance on contributing to this project, please see the
 [general guidance for contributing](https://github.com/IBM/ibm-cloud-sdk-common/blob/main/CONTRIBUTING_python.md).
