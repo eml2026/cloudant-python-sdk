@@ -1,0 +1,49 @@
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: 'Version to release (e.g. 1.2.3, 1.2.3b1) or a bump part (major, minor, patch)'
+        required: true
+        default: 'patch'
+permissions: {}
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: main
+        fetch-depth: 0
+    - name: Setup python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14'
+        cache: 'pip'
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+    - name: Bump version and tag
+      env:
+        TARGET_VERSION: ${{ inputs.target_version }}
+      run: |
+        set -e
+        git config user.name 'github-actions[bot]'
+        git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+        case "${TARGET_VERSION}" in
+          major|minor|patch)
+            bump-my-version bump "${TARGET_VERSION}" --tag --tag-message 'Release {new_version}'
+            ;;
+          *)
+            # Accept a semver style pre-release and normalise it to a PEP 440 version
+            NEW_VERSION=$(echo "${TARGET_VERSION}" | sed -e 's/-a/a/' -e 's/-b/b/' -e 's/-rc/rc/' -e 's/-/./')
+            bump-my-version bump patch --new-version "${NEW_VERSION}" --tag --tag-message 'Release {new_version}'
+            ;;
+        esac
+    - name: Push version bump and tag
+      run: git push --follow-tags origin HEAD:main

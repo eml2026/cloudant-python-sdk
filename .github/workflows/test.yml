@@ -5,6 +5,9 @@ on:
   pull_request:
     branches-ignore: ['gh-pages']
 permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   SERVER_AUTH_TYPE: basic
   SERVER_URL: http://127.0.0.1:5984
@@ -13,11 +16,37 @@ env:
   WIREMOCK_URL: http://127.0.0.1:8080
   WIREMOCK_PORT: 8080
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Setup python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14'
+        cache: 'pip'
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+        flit install --only-deps
+    - name: Run pylint
+      run: python -m pylint --rcfile=.pylintrc ibmcloudant
   test:
     strategy:
+      fail-fast: false
       matrix:
         python: ['3.10', '3.11', '3.12', '3.13', '3.14']
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     services:
       couchdb:
         image: apache/couchdb:3
@@ -54,4 +83,42 @@ jobs:
         pip install -r requirements-dev.txt
         flit install --only-deps
     - name: Run tests
-      run: python -m pytest
+      run: python -m pytest --junitxml=junitreports/junit-pytest.xml --cov=ibmcloudant --cov-report=xml
+    - name: Upload coverage
+      if: ${{ matrix.python == '3.14' }}
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: coverage
+        path: |
+          coverage.xml
+          junitreports/
+        retention-days: 7
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Setup python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14'
+        cache: 'pip'
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+    - name: Build distributions
+      run: flit build --no-use-vcs
+    - name: Check distribution metadata
+      run: python -m twine check --strict dist/*
+    - name: Upload distributions
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: dist
+        path: dist/
+        retention-days: 7

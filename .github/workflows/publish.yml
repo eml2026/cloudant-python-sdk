@@ -1,0 +1,117 @@
+name: publish
+on:
+  push:
+    tags:
+    # Semantic version releases and pre-releases only, e.g. v1.2.3, v1.2.3b1
+    - 'v[0-9]+.[0-9]+.[0-9]+'
+    - 'v[0-9]+.[0-9]+.[0-9]+[ab][0-9]+'
+    - 'v[0-9]+.[0-9]+.[0-9]+rc[0-9]+'
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Setup python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14'
+        cache: 'pip'
+    - name: Install deps
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements-dev.txt
+    - name: Assert the tag matches the package version
+      run: |
+        set -e
+        PACKAGE_VERSION=$(python -c 'import tomllib,pathlib;print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')
+        if [ "v${PACKAGE_VERSION}" != "${GITHUB_REF_NAME}" ]; then
+          echo "Tag ${GITHUB_REF_NAME} does not match package version ${PACKAGE_VERSION}"
+          exit 1
+        fi
+    - name: Build distributions
+      run: flit build --no-use-vcs
+    - name: Check distribution metadata
+      run: python -m twine check --strict dist/*
+    - name: Upload distributions
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: dist
+        path: dist/
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/p/ibmcloudant
+    permissions:
+      # Required for PyPI trusted publishing
+      id-token: write
+    steps:
+    - name: Download distributions
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        name: dist
+        path: dist/
+    - name: Publish to PyPI
+      uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+  github-release:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+    - name: Download distributions
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        name: dist
+        path: dist/
+    - name: Create GitHub release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+      run: |
+        PRERELEASE=''
+        case "${GITHUB_REF_NAME}" in
+          *a*|*b*|*rc*) PRERELEASE='--prerelease' ;;
+        esac
+        gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --title "${GITHUB_REF_NAME}" ${PRERELEASE}
+  docs:
+    needs: pypi
+    # Pre-release docs are not published
+    if: ${{ !contains(github.ref_name, 'a') && !contains(github.ref_name, 'b') && !contains(github.ref_name, 'rc') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - name: Checkout gh-pages
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: gh-pages
+        path: gh-pages
+    - name: Setup python
+      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      with:
+        python-version: '3.14'
+        cache: 'pip'
+    - name: Publish pydoc
+      env:
+        TAG_NAME: ${{ github.ref_name }}
+        GIT_AUTHOR_NAME: 'github-actions[bot]'
+        GIT_AUTHOR_EMAIL: '41898282+github-actions[bot]@users.noreply.github.com'
+        GIT_COMMITTER_NAME: 'github-actions[bot]'
+        GIT_COMMITTER_EMAIL: '41898282+github-actions[bot]@users.noreply.github.com'
+      run: ./scripts/pydoc/publish-doc.sh

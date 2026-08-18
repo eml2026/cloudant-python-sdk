@@ -1,5 +1,7 @@
 # build dependencies
 flit==4.0.2
+twine==7.0.0
+bump-my-version==1.5.1
 # test dependencies
 pytest==9.1.1
 responses==0.26.2
