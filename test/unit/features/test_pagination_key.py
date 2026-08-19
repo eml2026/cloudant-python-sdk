@@ -15,11 +15,12 @@
 # limitations under the License.
 
 from collections.abc import Callable, Iterator
+from re import escape
 from unittest.mock import Mock, patch
 from ibm_cloud_sdk_core import DetailedResponse
-from ibmcloudant.cloudant_v1 import ViewResult, ViewResultRow
+from ibmcloudant.cloudant_v1 import AllDocsResult, ViewResult, ViewResultRow
 from ibmcloudant.features.pagination import _KeyPageIterator, PagerType, Pagination
-from conftest import MockClientBaseCase, PaginationMockResponse
+from conftest import MockClientBaseCase, PaginationMockResponse, PaginationMockSupport
 
 class KeyTestPageIterator(_KeyPageIterator):
   """
@@ -179,3 +180,47 @@ class TestKeyPageIterator(MockClientBaseCase):
         self.assertSequenceEqual(next(page_iterator), (expected_rows[0],))
         # Assert has_next False
         self.assertFalse(page_iterator._has_next, '_has_next should return True.')
+
+class TestKeyPageIteratorBoundary(MockClientBaseCase):
+  """
+  Edge cases for the real boundary checks of the key based pagers when
+  a page boundary falls between rows with identical keys.
+  """
+
+  boundary_result = {
+    'total_rows': 2,
+    'rows': [
+      {'id': 'testdoc', 'key': 'testkey', 'value': {'rev': '1-abc'}},
+      {'id': 'testdoc', 'key': 'testkey', 'value': {'rev': '1-abc'}},
+    ]
+  }
+
+  def mock_response(self) -> Mock:
+    # Always return the same n+1 sized page of identical rows
+    return Mock(return_value=DetailedResponse(response=dict(self.boundary_result)))
+
+  def test_view_identical_key_and_id_boundary_raises(self):
+    expected_rows = ViewResult.from_dict(self.boundary_result).rows
+    for pager_type in PaginationMockSupport.view_pagers:
+      with self.subTest(pager_type):
+        with patch(PaginationMockSupport.operation_map[pager_type], self.mock_response()):
+          pager = Pagination.new_pagination(self.client, pager_type, limit=1).pager()
+          # Assert the first page contains only the first row
+          self.assertSequenceEqual(pager.get_next(), (expected_rows[0],), 'The actual page should match the expected page.')
+          # Assert there is another page, the boundary failure is deferred until it is requested
+          self.assertTrue(pager.has_next(), 'has_next should return True.')
+          with self.assertRaisesRegex(
+              Exception,
+              escape('Cannot paginate on a boundary containing identical keys testkey and document IDs testdoc')):
+            pager.get_next()
+
+  def test_all_docs_identical_key_boundary_continues(self):
+    expected_rows = AllDocsResult.from_dict(self.boundary_result).rows
+    for pager_type in PaginationMockSupport.all_docs_pagers:
+      with self.subTest(pager_type):
+        with patch(PaginationMockSupport.operation_map[pager_type], self.mock_response()):
+          pager = Pagination.new_pagination(self.client, pager_type, limit=1).pager()
+          # Assert pages continue because IDs are unique in _all_docs results
+          for _ in range(2):
+            self.assertSequenceEqual(pager.get_next(), (expected_rows[0],), 'The actual page should match the expected page.')
+            self.assertTrue(pager.has_next(), 'has_next should return True.')
