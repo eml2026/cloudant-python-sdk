@@ -179,3 +179,62 @@ class TestKeyPageIterator(MockClientBaseCase):
         self.assertSequenceEqual(next(page_iterator), (expected_rows[0],))
         # Assert has_next False
         self.assertFalse(page_iterator._has_next, '_has_next should return True.')
+
+class TestViewPagerBoundary(MockClientBaseCase):
+  """
+  Edge case tests for the real view pager boundary check.
+  """
+
+  view_opts = {'db': 'test', 'ddoc': 'testddoc', 'view': 'testview', 'limit': 1}
+
+  def test_boundary_identical_key_and_id_raises(self):
+      # A view can emit the same key multiple times for the same document,
+      # making a page boundary impossible to paginate.
+      mock_rows = [
+          {'id': 'duplicated', 'key': 1, 'value': 1},
+          {'id': 'duplicated', 'key': 1, 'value': 1}
+      ]
+      expected_rows = ViewResult.from_dict({'rows': mock_rows}).rows
+      mockmock = Mock(return_value=DetailedResponse(response={'rows': mock_rows}))
+      with patch('ibmcloudant.cloudant_v1.CloudantV1.post_view', mockmock):
+        page_iterator = iter(Pagination.new_pagination(
+          self.client, PagerType.POST_VIEW, **self.view_opts).pages())
+        # Get and assert first page
+        self.assertSequenceEqual(next(page_iterator), (expected_rows[0],))
+        # Assert has_next True
+        self.assertTrue(page_iterator._has_next, '_has_next should return True.')
+        # Assert the boundary failure raises on the next page
+        with self.assertRaisesRegex(
+          Exception,
+          'Cannot paginate on a boundary containing identical keys 1 and document IDs duplicated'):
+          next(page_iterator)
+
+  def test_boundary_identical_key_different_id_paginates(self):
+      # Identical keys are a valid boundary when the document IDs differ.
+      first_page_rows = [
+          {'id': 'doc-a', 'key': 1, 'value': 1},
+          {'id': 'doc-b', 'key': 1, 'value': 1}
+      ]
+      second_page_rows = [
+          {'id': 'doc-b', 'key': 1, 'value': 1}
+      ]
+      expected_first_rows = ViewResult.from_dict({'rows': first_page_rows}).rows
+      expected_second_rows = ViewResult.from_dict({'rows': second_page_rows}).rows
+      mockmock = Mock(side_effect=[
+        DetailedResponse(response={'rows': first_page_rows}),
+        DetailedResponse(response={'rows': second_page_rows})
+      ])
+      with patch('ibmcloudant.cloudant_v1.CloudantV1.post_view', mockmock):
+        page_iterator = iter(Pagination.new_pagination(
+          self.client, PagerType.POST_VIEW, **self.view_opts).pages())
+        # Get and assert first page
+        self.assertSequenceEqual(next(page_iterator), (expected_first_rows[0],))
+        # Assert has_next True
+        self.assertTrue(page_iterator._has_next, '_has_next should return True.')
+        # Assert the next page options resume from the boundary
+        self.assertEqual(page_iterator._next_page_opts['start_key'], 1, 'The start_key should be the boundary key.')
+        self.assertEqual(page_iterator._next_page_opts['start_key_doc_id'], 'doc-b', 'The start_key_doc_id should be the boundary ID.')
+        # Get and assert second page
+        self.assertSequenceEqual(next(page_iterator), (expected_second_rows[0],))
+        # Assert has_next False
+        self.assertFalse(page_iterator._has_next, '_has_next should return False.')
