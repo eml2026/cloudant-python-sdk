@@ -355,6 +355,22 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
             )
 
     @responses.activate
+    def test_limit_zero(self):
+        """
+        Checks the edge case of a zero limit for FINITE mode.
+
+        The iterator should complete immediately without emitting any changes
+        even though the feed has changes available.
+        """
+        try:
+            self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            count = self.runner(follower, _Mode.FINITE, timeout=10)
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
+
+    @responses.activate
     def test_retry_delay(self):
         """
         Checks that a FINITE follower delays between retries.
@@ -634,6 +650,23 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
                 limit,
                 "There should be the correct number of changes.",
             )
+
+    @responses.activate
+    def test_limit_zero(self):
+        """
+        Checks the edge case of a zero limit for LISTEN mode.
+
+        The iterator should complete immediately without emitting any changes
+        even though the feed has changes available and would otherwise be
+        followed indefinitely.
+        """
+        try:
+            self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            count = self.runner(follower, _Mode.LISTEN, timeout=10)
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
 
     @responses.activate
     def test_retry_delay(self):
