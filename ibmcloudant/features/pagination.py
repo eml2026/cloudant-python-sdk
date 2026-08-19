@@ -41,6 +41,7 @@ K = TypeVar('K')
 
 _MAX_LIMIT = 200
 _MIN_LIMIT = 1
+_ABSENT = object()
 _DOCS_KEY_ERROR = "No need to paginate as 'key' returns a single result for an ID."
 _VIEW_KEY_ERROR = "Use 'start_key' and 'end_key' instead."
 
@@ -275,7 +276,7 @@ class _BasePageIterator(Iterator[Sequence[I]]):
     fixed_opts['limit'] = self._page_size
     # Remove the options that change per page
     for k in page_opts:
-      if v := fixed_opts.pop(k, None):
+      if (v := fixed_opts.pop(k, _ABSENT)) is not _ABSENT:
         self._next_page_opts[k] = v
     fixed_opts = MappingProxyType(fixed_opts)
     # Partial method with the fixed ops
@@ -301,7 +302,8 @@ class _BasePageIterator(Iterator[Sequence[I]]):
     return items
 
   def _page_size_from_opts_limit(self, opts:dict) -> int:
-    return opts.get('limit', _MAX_LIMIT)
+    limit: Optional[int] = opts.get('limit')
+    return _MAX_LIMIT if limit is None else limit
 
   @abstractmethod
   def _result_converter(self) -> Callable[[dict], R]:

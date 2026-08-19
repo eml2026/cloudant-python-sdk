@@ -95,6 +95,26 @@ class TestBasePageIterator(MockClientBaseCase):
     self.assertEqual(page_iterator._page_size, expected_page_size, 'The default page size should be set.')
     self.assertEqual(page_iterator._next_request_function.keywords, opts | {'limit': expected_page_size}, 'The default page size should be present in the options.')
 
+  def test_falsy_page_options(self):
+    static_opts = {'db': 'test', 'limit': 20}
+    # Falsy, but valid, page option values
+    page_opts = {'skip': 0, 'start_key': 0}
+    opts = {**static_opts, **page_opts}
+    with patch('test_pagination_base.BaseTestPageIterator.page_keys', page_opts.keys()):
+      page_iterator: Iterable[ViewResultRow] = BaseTestPageIterator(self.client, opts)
+    # Assert partial function has only static opts
+    self.assertEqual(page_iterator._next_request_function.keywords, static_opts, 'The partial function kwargs should be only the static options.')
+    # Assert falsy page options are not discarded
+    self.assertEqual(page_iterator._next_page_opts, page_opts, 'The next page options should match the expected.')
+
+  def test_none_limit_page_size(self):
+    opts = {'db': 'test', 'limit': None}
+    page_iterator: Iterable[ViewResultRow] = BaseTestPageIterator(self.client, opts)
+    # Assert the default page size is applied for an explicit None limit
+    expected_page_size = 200
+    self.assertEqual(page_iterator._page_size, expected_page_size, 'The default page size should be set.')
+    self.assertEqual(page_iterator._next_request_function.keywords, opts | {'limit': expected_page_size}, 'The default page size should be present in the options.')
+
   def test_has_next_initially_true(self):
     opts = {'limit': 1}
     page_iterator: Iterable[ViewResultRow] = BaseTestPageIterator(self.client, opts)

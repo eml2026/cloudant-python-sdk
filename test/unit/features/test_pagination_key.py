@@ -67,6 +67,12 @@ class TestKeyPageIterator(MockClientBaseCase):
     # Assert the limit provided as page size
     self.assertEqual(page_iterator._page_size, 43, 'The page size should be one more than the default limit.')
 
+  # Test page size for an explicit None limit (+1)
+  def test_none_limit_page_size(self):
+    page_iterator: Iterator[tuple[ViewResultRow]] = KeyTestPageIterator(self.client, {'limit': None})
+    # Assert the limit default as page size
+    self.assertEqual(page_iterator._page_size, 201, 'The page size should be one more than the default limit.')
+
   # Test all items on page when no more pages
   def test_get_next_page_less_than_limit(self):
     page_size = 21
