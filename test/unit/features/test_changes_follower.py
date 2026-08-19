@@ -355,6 +355,23 @@ class TestChangesFollowerFinite(ChangesFollowerBaseCase):
             )
 
     @responses.activate
+    def test_zero_limit(self):
+        """
+        Checks that a zero limit terminates a FINITE iterator immediately
+        without yielding any changes.
+        """
+        try:
+            self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            start = timeit.default_timer()
+            count = self.runner(follower, _Mode.FINITE, timeout=5)
+            stop = timeit.default_timer() - start
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
+        self.assertLess(stop, 5, "The thread should have stopped before the wait time.")
+
+    @responses.activate
     def test_retry_delay(self):
         """
         Checks that a FINITE follower delays between retries.
@@ -634,6 +651,23 @@ class TestChangesFollowerListen(ChangesFollowerBaseCase):
                 limit,
                 "There should be the correct number of changes.",
             )
+
+    @responses.activate
+    def test_zero_limit(self):
+        """
+        Checks that a zero limit terminates a LISTEN iterator immediately
+        without yielding any changes.
+        """
+        try:
+            self.prepare_mock_changes(batches=MAX_BATCHES)
+            follower = ChangesFollower(self.client, db="db", limit=0)
+            start = timeit.default_timer()
+            count = self.runner(follower, _Mode.LISTEN, timeout=5)
+            stop = timeit.default_timer() - start
+        except BaseException:
+            self.fail("There should be no exception.")
+        self.assertEqual(count, 0, "There should be no changes.")
+        self.assertLess(stop, 5, "The thread should have stopped before the wait time.")
 
     @responses.activate
     def test_retry_delay(self):
